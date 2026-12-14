@@ -50,6 +50,9 @@ const ResponsePane = ({ item: requestItem, collection, restoreLatestResponse = f
   });
   const item = restoredResponse ? { ...requestItem, response: restoredResponse } : requestItem;
   const response = item.response || {};
+  const savedRequestDate = Number.isFinite(restoredResponse?.savedRequestCreatedAt)
+    ? new Date(restoredResponse.savedRequestCreatedAt)
+    : null;
 
   // Get the focused tab for reading persisted format/view state
   const focusedTab = find(tabs, (t) => t.uid === activeTabUid);
@@ -264,7 +267,16 @@ const ResponsePane = ({ item: requestItem, collection, restoreLatestResponse = f
   const rightContent = !isLoading ? (
     <div ref={rightContentRef} className="flex justify-end items-center right-side-container gap-3">
       {errorsIcon}
-      {isResponseTabActive && restoredResponse ? <span className="text-xs whitespace-nowrap">Last saved response</span> : null}
+      {isResponseTabActive && restoredResponse ? (
+        <div className="text-xs whitespace-nowrap">
+          <span className="block">Last saved response</span>
+          {savedRequestDate ? (
+            <time dateTime={savedRequestDate.toISOString()}>
+              {savedRequestDate.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
+            </time>
+          ) : null}
+        </div>
+      ) : null}
       {isResponseTabActive && item?.response && !(item.response?.stream ?? false) ? (
         <>
           {/* Result View Tabs (Visualizations + Response Format) */}

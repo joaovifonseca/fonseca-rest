@@ -53,10 +53,13 @@ describe('registerSqliteIpc', () => {
   it('loads the body of the last completed exchange for the requested item', async () => {
     const scope = { workspace_uid: 'workspace', collection_uid: 'collection', item_uid: 'item' };
     const response = { status: 200, data: { ok: true } };
-    statements.execute.mockReturnValue({ requestUid: 'req-1' });
+    statements.execute.mockReturnValue({ requestUid: 'req-1', createdAt: 1234 });
     requestExchanges.read.mockResolvedValueOnce({ response });
 
-    expect(await invoke('datastore:single_request_entries:get_latest_completed_request_entry', scope)).toEqual(response);
+    expect(await invoke('datastore:single_request_entries:get_latest_completed_request_entry', scope)).toEqual({
+      ...response,
+      savedRequestCreatedAt: 1234
+    });
     expect(statements.execute).toHaveBeenCalledWith('get_latest_completed_request_entry', scope);
     expect(requestExchanges.read).toHaveBeenCalledWith('req-1');
   });

@@ -25,7 +25,7 @@ ORDER BY single_request_entries.created_at DESC, single_request_entries.rowid DE
 LIMIT @limit OFFSET @offset;
 
 -- name: get_latest_completed_request_entry :one
-SELECT single_request_entries.request_uid AS requestUid
+SELECT single_request_entries.request_uid AS requestUid, single_request_entries.created_at AS createdAt
 FROM single_request_entries
 JOIN request_exchanges ON request_exchanges.request_uid = single_request_entries.request_uid
 WHERE single_request_entries.workspace_uid = @workspace_uid

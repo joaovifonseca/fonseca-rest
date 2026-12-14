@@ -80,7 +80,8 @@ const registerSqliteIpc = (mainWindow) => {
     const item_uid = requireUid(params?.item_uid, 'item_uid');
     const entry = getStatements().execute('get_latest_completed_request_entry', { workspace_uid, collection_uid, item_uid });
     if (!entry) return null;
-    return (await requestExchanges.read(entry.requestUid))?.response ?? null;
+    const { response } = await requestExchanges.read(entry.requestUid) || {};
+    return response ? { ...response, savedRequestCreatedAt: entry.createdAt } : null;
   });
 
   ipcMain.handle('datastore:single_request_entries:get_latest_completed_workspace_request', (_event, params) => {

@@ -89,7 +89,7 @@ describe('single-request-entries service', () => {
     await requestExchanges.store({ requestUid: 'other-workspace-success', response: { status: 200 } });
     send('pending-request', { createdAt: 6 });
 
-    expect(latestResponse()).toEqual({ requestUid: 'new-failure' });
+    expect(latestResponse()).toEqual({ requestUid: 'new-failure', createdAt: 3 });
     expect(database.statements.execute('get_latest_completed_workspace_request', { workspace_uid: 'ws-1' }))
       .toEqual({ collectionUid: 'col-1', itemUid: 'item-2' });
     await clear(() => singleRequestEntries.clearTimeline('col-1', 'item-1'));

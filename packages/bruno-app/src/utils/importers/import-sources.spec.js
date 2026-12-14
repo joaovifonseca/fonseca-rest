@@ -4,8 +4,18 @@ import { readImportableFiles, readImportFiles, readImportText } from './import-s
 import { postmanToBruno } from './postman-collection';
 
 jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
+jest.mock('utils/common', () => ({
+  ...jest.requireActual('utils/common'),
+  uuid: jest.fn().mockReturnValueOnce('environment-1').mockReturnValueOnce('environment-2')
+}));
 jest.mock('./common', () => ({ ...jest.requireActual('./common'), fetchAndValidateApiSpecFromUrl: jest.fn() }));
 jest.mock('./postman-collection', () => ({ ...jest.requireActual('./postman-collection'), postmanToBruno: jest.fn() }));
+jest.mock('./postman-environment', () => ({
+  __esModule: true,
+  default: jest.fn(async ([{ content }]) => ({
+    valid: [{ name: content.name, variables: content.values.map(({ key, value }) => ({ name: key, value })) }]
+  }))
+}));
 
 const openApi = { openapi: '3.0.0', info: { title: 'Orders', version: '1' }, paths: {} };
 const swagger = { swagger: '2.0', info: { title: 'Orders', version: '1' }, paths: {} };

@@ -1,9 +1,11 @@
 import { callIpc } from 'utils/common/ipc';
 import { fetchAndValidateApiSpecFromUrl } from './common';
 import { readImportableFiles, readImportFiles, readImportText } from './import-sources';
+import { postmanToBruno } from './postman-collection';
 
 jest.mock('utils/common/ipc', () => ({ callIpc: jest.fn() }));
 jest.mock('./common', () => ({ ...jest.requireActual('./common'), fetchAndValidateApiSpecFromUrl: jest.fn() }));
+jest.mock('./postman-collection', () => ({ ...jest.requireActual('./postman-collection'), postmanToBruno: jest.fn() }));
 
 const openApi = { openapi: '3.0.0', info: { title: 'Orders', version: '1' }, paths: {} };
 const swagger = { swagger: '2.0', info: { title: 'Orders', version: '1' }, paths: {} };
@@ -107,6 +109,31 @@ describe('import sources', () => {
       callIpc.mockResolvedValue(false);
 
       await expect(readImportFiles([file('other.zip')])).rejects.toThrow('The ZIP file is not a valid Bruno collection');
+    });
+
+    it('previews collections, environments and globals from a Postman ZIP', async () => {
+      const orders = { uid: 'orders', name: 'Orders', items: [] };
+      const issue = { severity: 'warning', message: 'Script requires review' };
+      postmanToBruno.mockResolvedValueOnce({ collection: orders, issues: [issue] });
+      postmanToBruno.mockResolvedValueOnce({ collection: { ...orders, uid: 'users', name: 'Users' } });
+      callIpc.mockImplementation(async (channel) => channel === 'renderer:read-postman-archive' && {
+        files: [
+          { kind: 'collection', name: 'collections/orders.json', data: postman },
+          { kind: 'collection', name: 'collections/users.json', data: postman },
+          { kind: 'environment', name: 'environments/test.json', data: { name: 'Testing', values: [{ key: 'baseUrl', value: 'https://example.com' }] } },
+          { kind: 'globals', name: 'globals/globals.json', data: { values: [{ key: 'version', value: '1' }] } },
+          { kind: 'collection', name: 'collections/unknown.json', data: {} }
+        ],
+        skippedFileNames: ['collections/broken.json']
+      });
+
+      await expect(readImportFiles([file('postman.zip')])).resolves.toMatchObject({
+        type: 'bulk',
+        collection: [orders, { uid: 'users' }],
+        environment: [{ name: 'Testing', variables: [{ name: 'baseUrl' }] }, { name: 'Postman Globals' }],
+        issues: [{ issues: [issue] }, { issues: [] }],
+        skippedFileNames: ['collections/broken.json', 'collections/unknown.json']
+      });
     });
 
     it('hands a workspace export ZIP over to the workspace import, before checking for a collection', async () => {

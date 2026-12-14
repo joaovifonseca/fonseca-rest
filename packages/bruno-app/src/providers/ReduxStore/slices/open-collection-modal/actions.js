@@ -237,7 +237,9 @@ const loadImportData = (read) => async (dispatch, getState) => {
       dispatch(importLoadEnded());
       const skippedFileNames = importData.skippedFileNames ?? [];
       if (skippedFileNames.length > 0) {
-        toast(`${skippedFileNames.join(', ')} ${skippedFileNames.length === 1 ? 'isn’t a valid collection, so it was' : 'aren’t valid collections, so they were'} skipped.`);
+        toast(importData.type === 'bulk'
+          ? `Skipped invalid Postman export files: ${skippedFileNames.join(', ')}`
+          : `${skippedFileNames.join(', ')} ${skippedFileNames.length === 1 ? 'isn’t a valid collection, so it was' : 'aren’t valid collections, so they were'} skipped.`);
       }
       return importData;
     }

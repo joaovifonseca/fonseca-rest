@@ -53,7 +53,7 @@ test.describe('Open collection modal: importing files', () => {
       await expect(importPage.enterHint()).toBeHidden();
       await expect(importPage.zipWarning()).toBeHidden();
       await expect(importPage.dropZone()).toContainText('Drop anywhere to import');
-      await expect(importPage.dropZone()).toContainText('Postman · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno');
+      await expect(importPage.dropZone()).toContainText('Postman (JSON or data export ZIP) · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno');
       await expect(importPage.selectFilesLink()).toBeVisible();
       await expect(importPage.shortcut()).toHaveText(importShortcut);
     });

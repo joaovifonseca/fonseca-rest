@@ -220,6 +220,8 @@ export const BulkImportCollectionLocation = ({
   // Initialize selected items based on import type
   const [selectedCollections, setSelectedCollections] = useState(importedCollection.map((col) => col.uid));
   const [selectedEnvironments, setSelectedEnvironments] = useState(isBulkImport ? importedEnvironmentFromBulk.map((env) => env.uid) : []);
+  const hasSelectedCollections = selectedCollections.length > 0;
+  const hasImportSelection = hasSelectedCollections || (applyToGlobal && selectedEnvironments.length > 0);
 
   const filesOf = (collectionUids) => importedCollection
     .filter((col) => collectionUids.includes(col.uid) && col._fileData)
@@ -315,12 +317,12 @@ export const BulkImportCollectionLocation = ({
     initialValues: {
       collectionLocation: defaultLocation
     },
-    validationSchema: Yup.object({
+    validationSchema: hasSelectedCollections ? Yup.object({
       collectionLocation: Yup.string()
         .min(1, 'must be at least 1 character')
         .max(500, 'must be 500 characters or less')
         .required('Location is required')
-    }),
+    }) : undefined,
     onSubmit: async (values) => {
       let filteredCollections = [];
       const selectedItems = importedCollection.filter((col) => selectedCollections.includes(col.uid));
@@ -455,7 +457,7 @@ export const BulkImportCollectionLocation = ({
             return { ...env, name: finalName };
           });
 
-          collection.environments = envsForCollection;
+          collection.environments = [...(collection.environments || []), ...envsForCollection];
         });
 
         // Mark all collection environments as success (they're processed with the collection import)
@@ -505,6 +507,8 @@ export const BulkImportCollectionLocation = ({
       }
 
       setImportStarted(true);
+
+      if (!filteredCollections.length) return;
 
       if (filteredCollections.length > 1 || isBulkImport || isMultipleImport) {
         dispatch(importCollection(filteredCollections, values.collectionLocation, { format: collectionFormat, rawOpenAPISpecs }))
@@ -620,7 +624,7 @@ export const BulkImportCollectionLocation = ({
           title="Bulk Import"
           dataTestId="bulk-import-collection-location-modal"
           confirmText={importStarted ? 'Close' : 'Import'}
-          confirmDisabled={Boolean(!selectedCollections?.length)}
+          confirmDisabled={!importStarted && !hasImportSelection}
           handleConfirm={onSubmit}
           handleCancel={onClose}
           showConfirm={true}
@@ -628,7 +632,7 @@ export const BulkImportCollectionLocation = ({
           disableEscapeKey={false}
           hideCancel={importStarted}
           footerLeft={
-            !importStarted ? (
+            !importStarted && hasSelectedCollections ? (
               <ImportOptionsMenu showFileFormat={showFileFormat} onToggleFileFormat={() => setShowFileFormat(!showFileFormat)} />
             ) : null
           }
@@ -854,6 +858,7 @@ export const BulkImportCollectionLocation = ({
                             <input
                               type="checkbox"
                               checked={applyToCollection}
+                              disabled={!hasSelectedCollections}
                               onChange={(e) =>
                                 setApplyToCollection(e.target.checked)}
                               className="mr-2"
@@ -871,38 +876,40 @@ export const BulkImportCollectionLocation = ({
                     </>
                   )}
 
-                  <div className="flex items-start flex-col relative">
-                    <div className="font-semibold mb-2">Location</div>
-                    <input
-                      id="collection-location"
-                      data-testid="bulk-import-collection-location-input"
-                      type="text"
-                      placeholder="Select a location to save the collection"
-                      name="collectionLocation"
-                      className="block textbox w-full cursor-pointer"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      autoCapitalize="off"
-                      spellCheck="false"
-                      value={formik.values.collectionLocation || ''}
-                      onClick={browse}
-                      onChange={(e) => {
-                        formik.setFieldValue('collectionLocation', e.target.value);
-                      }}
-                    />
-                    {formik.touched.collectionLocation && formik.errors.collectionLocation ? (
-                      <div className="text-red-500 mt-1">
-                        {formik.errors.collectionLocation}
+                  {hasSelectedCollections && (
+                    <div className="flex items-start flex-col relative">
+                      <div className="font-semibold mb-2">Location</div>
+                      <input
+                        id="collection-location"
+                        data-testid="bulk-import-collection-location-input"
+                        type="text"
+                        placeholder="Select a location to save the collection"
+                        name="collectionLocation"
+                        className="block textbox w-full cursor-pointer"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck="false"
+                        value={formik.values.collectionLocation || ''}
+                        onClick={browse}
+                        onChange={(e) => {
+                          formik.setFieldValue('collectionLocation', e.target.value);
+                        }}
+                      />
+                      {formik.touched.collectionLocation && formik.errors.collectionLocation ? (
+                        <div className="text-red-500 mt-1">
+                          {formik.errors.collectionLocation}
+                        </div>
+                      ) : null}
+                      <div className="mt-1">
+                        <span className="text-link cursor-pointer hover:underline" onClick={browse}>
+                          Browse
+                        </span>
                       </div>
-                    ) : null}
-                    <div className="mt-1">
-                      <span className="text-link cursor-pointer hover:underline" onClick={browse}>
-                        Browse
-                      </span>
                     </div>
-                  </div>
+                  )}
 
-                  {showFileFormat && (
+                  {showFileFormat && hasSelectedCollections && (
                     <div className="mt-4">
                       <label htmlFor="format" className="flex items-center font-semibold">
                         File Format

@@ -113,7 +113,7 @@ const Import = () => {
           onDrop: () => setIsDragOverZone(false)
         }}
         title="Drop anywhere to import"
-        hint="Postman · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno"
+        hint="Postman (JSON or data export ZIP) · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno"
         shortcut={importShortcut}
         data-testid="import-page-drop-zone"
       >

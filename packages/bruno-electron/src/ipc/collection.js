@@ -2688,6 +2688,9 @@ const registerRendererEventHandlers = (mainWindow, watcher) => {
     }
   });
 
+  ipcMain.handle('renderer:read-postman-archive', (_event, zipFilePath) =>
+    require('../utils/postman-archive').readPostmanArchive(zipFilePath));
+
   ipcMain.handle('renderer:is-bruno-collection-zip', async (event, zipFilePath) => {
     try {
       const zip = new AdmZip(zipFilePath);

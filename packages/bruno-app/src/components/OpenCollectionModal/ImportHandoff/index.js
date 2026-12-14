@@ -79,7 +79,7 @@ const ImportHandoff = ({ children }) => {
     if (!importData) {
       return null;
     }
-    if (importData.type === 'multiple') {
+    if (importData.type === 'multiple' || importData.type === 'bulk') {
       return <BulkImportCollectionLocation importData={importData} onClose={closeImport} handleSubmit={importToLocation} />;
     }
     if (importData.type === 'workspace-zip') {

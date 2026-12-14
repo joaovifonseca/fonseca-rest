@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
 const { isWorkspaceExport } = require('../../utils/workspace-detection');
+const { isPostmanArchive } = require('../../utils/postman-archive');
 const { readFileStart } = require('../../utils/read-file-start');
 const { isRealFile } = require('../../utils/entry-kind');
 
@@ -16,7 +17,7 @@ const isImportableZip = async (filePath) => {
       return false;
     }
     const zip = new AdmZip(await fs.readFile(filePath));
-    return zip.getEntries().some((entry) => COLLECTION_ZIP_ENTRY.test(entry.entryName)) || isWorkspaceExport(zip);
+    return zip.getEntries().some((entry) => COLLECTION_ZIP_ENTRY.test(entry.entryName)) || isWorkspaceExport(zip) || isPostmanArchive(zip);
   } catch (error) {
     return false;
   }

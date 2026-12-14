@@ -1,5 +1,6 @@
 import jsyaml from 'js-yaml';
 import { callIpc } from 'utils/common/ipc';
+import { uuid } from 'utils/common';
 import { isValidUrl } from 'utils/url/index';
 import { isBrunoCollection } from './bruno-collection';
 import { fetchAndValidateApiSpecFromUrl, getFetchErrorMessage } from './common';
@@ -7,7 +8,8 @@ import { parseFileText } from './file-reader';
 import { isInsomniaCollection } from './insomnia-collection';
 import { isOpenCollection } from './opencollection';
 import { isOpenApiSpec, isSwagger2Spec } from './openapi-collection';
-import { isPostmanCollection } from './postman-collection';
+import { isPostmanCollection, postmanToBruno } from './postman-collection';
+import importPostmanEnvironment from './postman-environment';
 import { isWSDLCollection } from './wsdl-collection';
 
 const UNSUPPORTED_FORMAT = 'Unsupported collection format';
@@ -41,14 +43,51 @@ const readImportableText = (filePath) => callIpc('renderer:collection-search:rea
 
 const describeFileOnDisk = (name) => ({ name, type: /\.json$/i.test(name) ? 'application/json' : '' });
 
+const convertPostmanArchive = async (archive) => {
+  const collection = [];
+  const environment = [];
+  const issues = [];
+  const skippedFileNames = [...archive.skippedFileNames];
+
+  for (const { name, kind, data } of archive.files) {
+    try {
+      if (kind === 'collection' && data && isPostmanCollection(data)) {
+        const result = await postmanToBruno(data);
+        if (result.collection) {
+          collection.push(result.collection);
+          issues.push({ issues: result.issues || [] });
+          continue;
+        }
+      } else if (kind !== 'collection' && Array.isArray(data?.values)) {
+        const content = kind === 'globals' ? { ...data, name: data.name || 'Postman Globals' } : data;
+        const { valid } = await importPostmanEnvironment([{ content, fileName: name }]);
+        if (valid.length) {
+          environment.push(...valid.map(({ name, variables }) => ({ uid: uuid(), name, variables })));
+          continue;
+        }
+      }
+    } catch {
+      // A broken collection should not prevent the other files from being imported.
+    }
+    skippedFileNames.push(name);
+  }
+
+  if (!collection.length && !environment.length) {
+    throw new Error('The Postman ZIP contains no valid collections, environments, or globals');
+  }
+  return { type: 'bulk', collection, environment, issues, skippedFileNames };
+};
+
 const readZip = async (zipFilePath, fileName) => {
   if (await callIpc('renderer:is-bruno-workspace-zip', zipFilePath)) {
     return { type: 'workspace-zip', file: { name: fileName, path: zipFilePath } };
   }
-  if (!(await callIpc('renderer:is-bruno-collection-zip', zipFilePath))) {
-    throw new Error('The ZIP file is not a valid Bruno collection');
+  if (await callIpc('renderer:is-bruno-collection-zip', zipFilePath)) {
+    return { rawData: { zipFilePath, collectionName: fileName.replace(ZIP_FILE, '') }, type: 'bruno-zip' };
   }
-  return { rawData: { zipFilePath, collectionName: fileName.replace(ZIP_FILE, '') }, type: 'bruno-zip' };
+  const archive = await callIpc('renderer:read-postman-archive', zipFilePath);
+  if (archive) return convertPostmanArchive(archive);
+  throw new Error('The ZIP file is not a valid Bruno collection or Postman data export');
 };
 
 const parseImportFile = (text, file, filePath) => {

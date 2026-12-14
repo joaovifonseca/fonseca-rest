@@ -77,7 +77,7 @@ describe('Import', () => {
     expect(screen.getByRole('textbox', { name: 'Paste a URL or raw JSON/YAML' })).toBe(textField());
     expect(screen.queryByRole('button', { name: 'Load' })).not.toBeInTheDocument();
     expect(screen.getByTestId('import-page-drop-zone')).toHaveTextContent('Drop anywhere to import');
-    expect(screen.getByTestId('import-page-drop-zone')).toHaveTextContent('Postman · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno');
+    expect(screen.getByTestId('import-page-drop-zone')).toHaveTextContent('Postman (JSON or data export ZIP) · Insomnia · OpenAPI · WSDL · OpenCollection · Bruno');
     expect(screen.getByTestId('import-page-select-files')).toHaveTextContent('select files');
   });
 

@@ -7,12 +7,13 @@ const { getStatements } = require('../sqlite');
 // lowers only its flag, and an entry goes once no view lists it. Each clear runs two statements, so
 // the caller wraps it in a transaction.
 class SingleRequestEntries {
-  add({ requestUid, workspaceUid, collectionUid, itemUid, createdAt }) {
+  add({ requestUid, workspaceUid, collectionUid, itemUid, createdAt, inTimeline = true }) {
     getStatements().execute('insert_single_request_entry', {
       request_uid: requestUid,
       workspace_uid: workspaceUid,
       collection_uid: collectionUid,
       item_uid: itemUid,
+      in_timeline: Number(inTimeline),
       created_at: createdAt
     });
   }
@@ -27,11 +28,6 @@ class SingleRequestEntries {
 
   removeWorkspace(workspaceUid) {
     getStatements().execute('delete_workspace_single_request_entries', { workspace_uid: workspaceUid });
-  }
-
-  // Timeline and network list only the current session's requests.
-  resetSession() {
-    this.#clear('reset_session_single_request_entries');
   }
 
   #clear(statement, params) {

@@ -501,7 +501,9 @@ const registerNetworkIpc = (mainWindow) => {
 
   const { sendRunnerRequestSent, sendRunnerResponseReceived } = createRunnerExchangeEmitters(mainWindow);
 
-  const historyLogger = (workspaceUid, collectionUid, itemUid, requestUid) => async (logData) => {
+  const historyLogger = (workspaceUid, collectionUid, itemUid, requestUid, inTimeline = true) => async (logData) => {
+    if (!workspaceUid) return;
+
     // Opened before the first await, so later legs can be stored without waiting for this one.
     if (logData.request) {
       let opened = false;
@@ -509,7 +511,7 @@ const registerNetworkIpc = (mainWindow) => {
         transaction(() => {
           opened = requestExchanges.open(requestUid, logData.request);
           if (opened) {
-            singleRequestEntries.add({ requestUid, workspaceUid, collectionUid, itemUid: itemUid || requestUid, createdAt: logData.createdAt });
+            singleRequestEntries.add({ requestUid, workspaceUid, collectionUid, itemUid: itemUid || requestUid, createdAt: logData.createdAt, inTimeline });
           }
         });
       } catch (error) {
@@ -521,6 +523,20 @@ const registerNetworkIpc = (mainWindow) => {
     const changed = await requestExchanges.store({ requestUid, ...logData });
     if (changed && !mainWindow.isDestroyed()) {
       notifyRequestExchangesChanged(mainWindow);
+    }
+  };
+
+  const logScriptedRequests = async (entries, workspaceUid, collectionUid, itemUid) => {
+    for (const entry of entries) {
+      // bru.runRequest goes through runRequest and already has a history entry.
+      if (entry.source !== 'sendRequest') continue;
+      const logHistory = historyLogger(workspaceUid, collectionUid, itemUid, uuid(), false);
+      await logHistory({ request: entry.request, createdAt: entry.startedAt });
+      await logHistory({
+        response: entry.response
+          ? { ...entry.response, status: entry.response.statusCode }
+          : { error: entry.error?.message }
+      });
     }
   };
 
@@ -809,14 +825,14 @@ const registerNetworkIpc = (mainWindow) => {
     // Nested bru.runRequest() invocations have no item.requestUid; inherit the parent's
     // so script-driven variable updates aren't dropped by the renderer's requestUid gate.
     const requestUid = item.requestUid || parentRequestUid || uuid();
-    const exchangeUid = parentRequestUid && !item.requestUid ? uuid() : requestUid;
+    const exchangeUid = runInBackground ? uuid() : requestUid;
     let unresolvedVariables = null;
 
-    const itemHistoryLogger = runInBackground ? async () => {} : historyLogger(workspaceUid, collectionUid, itemUid, exchangeUid);
-    const finishExchange = (response) => {
+    const itemHistoryLogger = historyLogger(workspaceUid, collectionUid, itemUid, exchangeUid);
+    const finishExchange = async (response) => {
       const { method, url } = (item.draft || item).request || {};
-      itemHistoryLogger({ request: { method, url, headers: {} }, createdAt: Date.now() });
-      itemHistoryLogger({ response: omit(response, ['requestSent', 'cancelTokenUid', 'stream', 'sseChunks']), disableParsingResponseJson: Boolean(request?.__brunoDisableParsingResponseJson) });
+      await itemHistoryLogger({ request: { method, url, headers: {} }, createdAt: Date.now() });
+      await itemHistoryLogger({ response: omit(response, ['requestSent', 'cancelTokenUid', 'stream', 'sseChunks']), disableParsingResponseJson: Boolean(request?.__brunoDisableParsingResponseJson) });
       return response;
     };
     const runRequestByItemPathname = async (relativeItemPathname, callerBru) => {
@@ -913,7 +929,7 @@ const registerNetworkIpc = (mainWindow) => {
       });
     };
 
-    const emitScriptedRequestEvents = (phase, scriptResult) => {
+    const emitScriptedRequestEvents = async (phase, scriptResult) => {
       const entries = scriptResult?.scriptedRequestEntries || [];
       if (runInBackground) {
         if (callerBru) {
@@ -921,6 +937,7 @@ const registerNetworkIpc = (mainWindow) => {
         }
         return;
       }
+      await logScriptedRequests(entries, workspaceUid, collectionUid, itemUid);
       entries.forEach((entry) => {
         mainWindow.webContents.send('main:run-request-event', {
           type: 'scripted-request',
@@ -949,7 +966,7 @@ const registerNetworkIpc = (mainWindow) => {
     try {
       request = await prepareRequest(item, collection, abortController);
     } catch (error) {
-      finishExchange({ error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST });
+      await finishExchange({ error: error.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST });
       throw error;
     }
     if (!runInBackground || parentUnresolvedVariables) {
@@ -1029,7 +1046,7 @@ const registerNetworkIpc = (mainWindow) => {
         sendVariableUpdates(preRequestScriptResult, { collectionUid, requestUid, collection });
       }
 
-      emitScriptedRequestEvents('pre-request', preRequestScriptResult);
+      await emitScriptedRequestEvents('pre-request', preRequestScriptResult);
 
       preRequestScriptResult = appendScriptErrorResult('pre-request', preRequestScriptResult, preRequestError);
 
@@ -1053,7 +1070,7 @@ const registerNetworkIpc = (mainWindow) => {
       });
 
       if (preRequestError) {
-        finishExchange({ error: preRequestError.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST });
+        await finishExchange({ error: preRequestError.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST });
         return Promise.reject(preRequestError);
       }
 
@@ -1087,7 +1104,7 @@ const registerNetworkIpc = (mainWindow) => {
         timestamp: Date.now()
       };
 
-      itemHistoryLogger({ request: requestSent, createdAt: Date.now() });
+      await itemHistoryLogger({ request: requestSent, createdAt: Date.now() });
 
       !runInBackground && mainWindow.webContents.send('main:run-request-event', {
         type: 'request-sent',
@@ -1233,7 +1250,7 @@ const registerNetworkIpc = (mainWindow) => {
           sendVariableUpdates(postResponseScriptResult, { collectionUid, requestUid, collection });
         }
 
-        emitScriptedRequestEvents('post-response', postResponseScriptResult);
+        await emitScriptedRequestEvents('post-response', postResponseScriptResult);
 
         postResponseScriptResult = appendScriptErrorResult('post-response', postResponseScriptResult, postResponseError);
 
@@ -1313,7 +1330,7 @@ const registerNetworkIpc = (mainWindow) => {
             }
           }
 
-          emitScriptedRequestEvents('tests', testResults);
+          await emitScriptedRequestEvents('tests', testResults);
 
           testResults = appendScriptErrorResult('test', testResults, testError);
 
@@ -1344,7 +1361,7 @@ const registerNetworkIpc = (mainWindow) => {
         }
       };
       if (isResponseStream) {
-        axiosDataStream.on('close', () => {
+        axiosDataStream.on('close', async () => {
           completeOpenHop(response.config);
           response.responseTime = measureResponseTime(response.config.metadata);
           try {
@@ -1358,7 +1375,7 @@ const registerNetworkIpc = (mainWindow) => {
           } catch (error) {
             console.error('Error rebuilding response body from SSE chunks:', error);
           }
-          finishExchange({
+          await finishExchange({
             status: response.status,
             statusText: response.statusText,
             headers: response.headers,
@@ -1559,7 +1576,7 @@ const registerNetworkIpc = (mainWindow) => {
   ipcMain.handle('fetch-gql-schema', fetchGqlSchemaHandler);
 
   ipcMain.handle(
-    'renderer:run-collection-folder', async (event, folder, collection, environment, runtimeVariables, recursive, delay, tags, selectedRequestUids) => {
+    'renderer:run-collection-folder', async (event, folder, collection, environment, runtimeVariables, recursive, delay, tags, selectedRequestUids, workspaceUid) => {
       const collectionUid = collection.uid;
       const collectionPath = collection.pathname;
       const folderUid = folder ? folder.uid : null;
@@ -1637,6 +1654,7 @@ const registerNetworkIpc = (mainWindow) => {
               res = await runRequest({
                 item: _item,
                 collection,
+                workspaceUid,
                 envVars,
                 processEnvVars,
                 runtimeVariables,
@@ -1768,8 +1786,9 @@ const registerNetworkIpc = (mainWindow) => {
           };
           currentRunnerEventData = eventData;
 
-          const emitRunnerScriptedRequestEvents = (phase, scriptResult) => {
+          const emitRunnerScriptedRequestEvents = async (phase, scriptResult) => {
             const entries = scriptResult?.scriptedRequestEntries || [];
+            await logScriptedRequests(entries, workspaceUid, collectionUid, itemUid);
             entries.forEach((entry) => {
               mainWindow.webContents.send('main:run-folder-event', {
                 type: 'scripted-request',
@@ -1784,6 +1803,17 @@ const registerNetworkIpc = (mainWindow) => {
           };
 
           const requestUid = uuid();
+          const logHistory = historyLogger(workspaceUid, collectionUid, itemUid, requestUid);
+          let requestLogged = false;
+          let responseLogged = false;
+          const sendAndLogResponse = async (payload) => {
+            await logHistory({
+              response: payload.responseReceived,
+              disableParsingResponseJson: payload.disableParsingResponseJson
+            });
+            responseLogged = true;
+            await sendRunnerResponseReceived({ requestUid, eventData, ...payload });
+          };
 
           mainWindow.webContents.send('main:run-folder-event', {
             type: 'request-queued',
@@ -1895,7 +1925,7 @@ const registerNetworkIpc = (mainWindow) => {
             }
 
             preRequestScriptResult = appendScriptErrorResult('pre-request', preRequestScriptResult, preRequestError);
-            emitRunnerScriptedRequestEvents('pre-request', preRequestScriptResult);
+            await emitRunnerScriptedRequestEvents('pre-request', preRequestScriptResult);
 
             if (preRequestScriptResult?.results) {
               mainWindow.webContents.send('main:run-folder-event', {
@@ -2022,6 +2052,12 @@ const registerNetworkIpc = (mainWindow) => {
               });
             }
 
+            await logHistory({
+              request: { ...requestSent, url: request.url, headers: request.headers },
+              createdAt: requestSent.timestamp
+            });
+            requestLogged = true;
+
             let response, responseTime;
             try {
               /** @type {import('axios').AxiosResponse} */
@@ -2044,8 +2080,7 @@ const registerNetworkIpc = (mainWindow) => {
 
               mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookies)));
 
-              await sendRunnerResponseReceived({
-                requestUid,
+              await sendAndLogResponse({
                 responseReceived: {
                   status: response.status,
                   statusText: response.statusText,
@@ -2059,8 +2094,7 @@ const registerNetworkIpc = (mainWindow) => {
                   timeline: response.timeline,
                   url: response.request ? response.request.protocol + '//' + response.request.host + response.request.path : null
                 },
-                disableParsingResponseJson: Boolean(request.__brunoDisableParsingResponseJson),
-                eventData
+                disableParsingResponseJson: Boolean(request.__brunoDisableParsingResponseJson)
               });
             } catch (error) {
               // Skip further processing if request was cancelled
@@ -2094,11 +2128,9 @@ const registerNetworkIpc = (mainWindow) => {
                 };
 
                 // if we get a response from the server, we consider it as a success
-                await sendRunnerResponseReceived({
-                  requestUid,
+                await sendAndLogResponse({
                   error: error ? error.message : 'An error occurred while running the request',
                   responseReceived: response,
-                  eventData,
                   disableParsingResponseJson: Boolean(request.__brunoDisableParsingResponseJson)
                 });
               } else {
@@ -2140,7 +2172,7 @@ const registerNetworkIpc = (mainWindow) => {
             }
 
             postResponseScriptResult = appendScriptErrorResult('post-response', postResponseScriptResult, postResponseError);
-            emitRunnerScriptedRequestEvents('post-response', postResponseScriptResult);
+            await emitRunnerScriptedRequestEvents('post-response', postResponseScriptResult);
 
             notifyScriptExecution({
               channel: 'main:run-folder-event',
@@ -2232,7 +2264,7 @@ const registerNetworkIpc = (mainWindow) => {
               }
 
               testResults = appendScriptErrorResult('test', testResults, testError);
-              emitRunnerScriptedRequestEvents('tests', testResults);
+              await emitRunnerScriptedRequestEvents('tests', testResults);
 
               if (testResults?.nextRequestName !== undefined) {
                 nextRequestName = testResults.nextRequestName;
@@ -2265,6 +2297,10 @@ const registerNetworkIpc = (mainWindow) => {
               mainWindow.webContents.send('main:cookies-update', safeParseJSON(safeStringifyJSON(domainsWithCookiesTest)));
             }
           } catch (error) {
+            if (requestLogged && !responseLogged) {
+              await logHistory({ response: { error: error?.message || ERROR_OCCURRED_WHILE_EXECUTING_REQUEST } });
+            }
+
             // The hops made before a failed authorization explain the failure.
             if (request.oauth2 && error?.debugInfo) {
               mainWindow.webContents.send('main:run-folder-event', {

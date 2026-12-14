@@ -45,14 +45,14 @@ const useStoredEntries = ({ view, workspaceUid, collectionUid, itemUid, live = f
     if (!current.hasMore || isLoadingMore.current) return;
     isLoadingMore.current = true;
     readPage(current.rows.length)
-      .then((page) => setListed((latest) => (latest.query === query
+      .then((page) => setListed((latest) => (latest.query === query && latest.rows === current.rows
         ? { query, rows: appendPage(latest.rows, page), hasMore: page.length === PAGE_LENGTH }
         : latest)))
       .catch((error) => console.error('Failed to read stored entries', error))
       .finally(() => (isLoadingMore.current = false));
   }, [current, readPage, query]);
 
-  return { rows: current.rows, loadMore, reload };
+  return { rows: current.rows, hasMore: current.hasMore, loadMore, reload };
 };
 
 export default useStoredEntries;

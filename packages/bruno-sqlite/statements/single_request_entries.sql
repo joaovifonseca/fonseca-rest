@@ -2,7 +2,7 @@
 INSERT OR IGNORE INTO single_request_entries (
   request_uid, workspace_uid, collection_uid, item_uid, in_timeline, in_network, created_at, updated_at
 ) VALUES (
-  @request_uid, @workspace_uid, @collection_uid, @item_uid, 1, 1, @created_at, @created_at
+  @request_uid, @workspace_uid, @collection_uid, @item_uid, @in_timeline, 1, @created_at, @created_at
 );
 
 -- name: list_timeline_single_request_entries :many
@@ -51,9 +51,6 @@ UPDATE single_request_entries SET in_network = 0, updated_at = @updated_at WHERE
 
 -- name: delete_workspace_single_request_entries :exec
 DELETE FROM single_request_entries WHERE workspace_uid = @workspace_uid;
-
--- name: reset_session_single_request_entries :exec
-UPDATE single_request_entries SET in_timeline = 0, in_network = 0, updated_at = @updated_at;
 
 -- name: delete_unlisted_single_request_entries :exec
 DELETE FROM single_request_entries WHERE in_timeline = 0 AND in_network = 0;

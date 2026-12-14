@@ -88,7 +88,7 @@ const ResponsePane = ({ item, collection }) => {
   const requestTimeline = ([...(collection.timeline || [])]).filter((obj) => {
     if (obj.itemUid === item.uid) return true;
   });
-  const { rows: storedTimeline } = useStoredEntries({ view: 'timeline', collectionUid: collection.uid, itemUid: item.uid, live: true });
+  const { rows: storedTimeline, hasMore, loadMore } = useStoredEntries({ view: 'timeline', collectionUid: collection.uid, itemUid: item.uid, live: true });
   const hasTimeline = requestTimeline.length > 0 || storedTimeline?.length > 0;
 
   const selectTab = (tab) => {
@@ -183,7 +183,7 @@ const ResponsePane = ({ item, collection }) => {
         return <ResponseHeaders headers={response.headers} />;
       }
       case 'timeline': {
-        return <Timeline collection={collection} item={item} activeTabUid={activeTabUid} storedRows={storedTimeline} />;
+        return <Timeline collection={collection} item={item} storedRows={storedTimeline} onLoadMore={hasMore ? loadMore : undefined} />;
       }
       case 'tests': {
         return (
@@ -317,8 +317,8 @@ const ResponsePane = ({ item, collection }) => {
               <Timeline
                 collection={collection}
                 item={item}
-                activeTabUid={activeTabUid}
                 storedRows={storedTimeline}
+                onLoadMore={hasMore ? loadMore : undefined}
               />
             ) : null
           ) : (

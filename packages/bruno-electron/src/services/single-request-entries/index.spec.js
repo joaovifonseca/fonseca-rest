@@ -7,12 +7,14 @@ jest.mock('../sqlite', () => ({
   getFiles: jest.fn(),
   withSecureDelete: jest.fn((callback) => callback())
 }));
+jest.mock('../../store/preferences', () => ({ getPreferences: () => ({ response: { maxPreviewSizeMB: 1 } }) }));
 
 const REQUEST = { method: 'GET', url: 'https://example.com/users', headers: {} };
 
 describe('single-request-entries service', () => {
   let database;
   let filesDir;
+  let databasePath;
   let requestExchanges;
   let singleRequestEntries;
 
@@ -32,14 +34,19 @@ describe('single-request-entries service', () => {
   const timeline = () => list('timeline', { collection_uid: 'col-1', item_uid: 'item-1' });
   const network = (workspaceUid = 'ws-1') => list('network', { workspace_uid: workspaceUid });
 
-  beforeEach(() => {
-    jest.resetModules();
+  const openDatabase = () => {
     const sqlite = require('../sqlite');
     const { createDatabase } = require('@usebruno/sqlite');
-    filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-single-request-entries-'));
-    database = createDatabase(':memory:', { filesDir, inlineMaxBytes: 64 });
+    database = createDatabase(databasePath, { filesDir, inlineMaxBytes: 64 });
     sqlite.getStatements.mockReturnValue(database.statements);
     sqlite.getFiles.mockReturnValue(database.files);
+  };
+
+  beforeEach(() => {
+    jest.resetModules();
+    filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bruno-single-request-entries-'));
+    databasePath = ':memory:';
+    openDatabase();
     ({ requestExchanges } = require('../request-exchange'));
     ({ singleRequestEntries } = require('./index'));
   });
@@ -107,14 +114,28 @@ describe('single-request-entries service', () => {
     expect(database.db._db.prepare('SELECT request_uid FROM request_exchanges').all()).toEqual([{ request_uid: 'req-1' }]);
   });
 
-  it('drops the session views on start, and the entries and exchanges with them', async () => {
+  it('keeps requests and response bodies after the database is reopened', async () => {
+    database.db.close();
+    databasePath = path.join(filesDir, 'history.db');
+    openDatabase();
+
     send('req-1');
+    await requestExchanges.store({ requestUid: 'req-1', request: REQUEST });
+    const body = JSON.stringify({ message: 'persisted response'.repeat(10) });
+    await requestExchanges.store({
+      requestUid: 'req-1',
+      response: { status: 200, headers: { 'content-type': 'application/json' }, dataBuffer: Buffer.from(body).toString('base64') }
+    });
 
-    await clear(() => singleRequestEntries.resetSession());
+    database.db.close();
+    openDatabase();
+    await requestExchanges.sweep();
 
-    expect(timeline()).toEqual([]);
-    expect(network()).toEqual([]);
-    expect(database.db._db.prepare('SELECT COUNT(*) AS count FROM single_request_entries').get().count).toBe(0);
-    expect(database.db._db.prepare('SELECT COUNT(*) AS count FROM request_exchanges').get().count).toBe(0);
+    expect(timeline()).toEqual(['req-1']);
+    expect(network()).toEqual(['req-1']);
+    expect(await requestExchanges.read('req-1')).toMatchObject({
+      request: REQUEST,
+      response: { status: 200, data: JSON.parse(body) }
+    });
   });
 });

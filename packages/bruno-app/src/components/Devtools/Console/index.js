@@ -244,7 +244,7 @@ const Console = () => {
   const workspaces = useSelector((state) => state.workspaces.workspaces);
   const activeWorkspace = useSelector(selectActiveWorkspace);
   const workspaceUid = activeWorkspace?.uid;
-  const { rows: storedRequests } = useStoredEntries({
+  const { rows: storedRequests, hasMore, loadMore } = useStoredEntries({
     view: 'network',
     workspaceUid,
     live: true,
@@ -420,6 +420,11 @@ const Console = () => {
               />
             </div>
             <div className="action-controls">
+              {hasMore && (
+                <button type="button" className="control-button" onClick={loadMore}>
+                  Load older requests
+                </button>
+              )}
               <button
                 className="control-button"
                 onClick={handleClearNetworkRequests}

@@ -50,7 +50,7 @@ const getEffectiveAuthSource = (collection, item) => {
 
 const NO_ROWS = [];
 
-const Timeline = ({ collection, item, storedRows = NO_ROWS }) => {
+const Timeline = ({ collection, item, storedRows = NO_ROWS, onLoadMore }) => {
   const wrapperRef = useRef(null);
   const [scroll, setScroll] = usePersistedState({ key: `response-timeline-scroll-${item.uid}`, default: 0 });
   useTrackScroll({ ref: wrapperRef, selector: null, onChange: setScroll, initialValue: scroll });
@@ -184,6 +184,11 @@ const Timeline = ({ collection, item, storedRows = NO_ROWS }) => {
           return null;
         })}
       </div>
+      {onLoadMore && (
+        <button type="button" className="text-link self-start mt-2" onClick={onLoadMore}>
+          Load older requests
+        </button>
+      )}
     </StyledWrapper>
   );
 };

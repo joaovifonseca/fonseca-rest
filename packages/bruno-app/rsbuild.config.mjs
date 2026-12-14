@@ -67,7 +67,7 @@ export default defineConfig({
     }
   },
   html: {
-    title: 'Bruno'
+    title: 'Fonseca Rest'
   },
   tools: {
     rspack: {

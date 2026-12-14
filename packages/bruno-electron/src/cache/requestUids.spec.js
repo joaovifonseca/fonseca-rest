@@ -18,6 +18,32 @@ describe('requestUids cache', () => {
     expect(second).toBe(first);
   });
 
+  test('restores a request with history at its new path after restarting', () => {
+    let entries = [];
+    const store = {
+      get: () => entries,
+      set: (_key, value) => { entries = value; }
+    };
+    const original = path.join(collectionRoot, 'persisted.bru');
+    const renamed = path.join(collectionRoot, 'renamed.bru');
+    let savedUid;
+
+    jest.isolateModules(() => {
+      const cache = require('./requestUids');
+      cache.initializeHistoryUids(store);
+      savedUid = cache.getRequestUid(original);
+      cache.rememberHistoryUid(original, savedUid);
+      cache.moveRequestUid(original, renamed);
+    });
+
+    jest.isolateModules(() => {
+      const cache = require('./requestUids');
+      cache.initializeHistoryUids(store);
+      expect(cache.getRequestUid(renamed)).toBe(savedUid);
+      expect(cache.getRequestUid(original)).not.toBe(savedUid);
+    });
+  });
+
   test('returns different uids for different pathnames', () => {
     const uidOne = getRequestUid(path.join(collectionRoot, 'request-one.bru'));
     const uidTwo = getRequestUid(path.join(collectionRoot, 'request-two.bru'));

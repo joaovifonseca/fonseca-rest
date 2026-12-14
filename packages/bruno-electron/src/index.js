@@ -212,6 +212,8 @@ if (useSingleInstance && !gotTheLock) {
 
 // Prepare the renderer once the app is ready
 app.on('ready', async () => {
+  const Store = require('electron-store');
+  require('./cache/requestUids').initializeHistoryUids(new Store({ name: 'history-request-uids' }));
   initializeShellEnv();
   await transientManager.clearStale();
 

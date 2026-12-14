@@ -14,6 +14,22 @@ const path = require('node:path');
 const requestUids = new Map();
 const exampleUids = new Map();
 const { uuid } = require('../utils/common');
+let historyUidStore;
+let historyUids = new Map();
+
+const initializeHistoryUids = (store) => {
+  historyUidStore = store;
+  historyUids = new Map(store.get('entries', []));
+  for (const [pathname, uid] of historyUids) requestUids.set(pathname, uid);
+};
+
+const saveHistoryUids = () => historyUidStore.set('entries', [...historyUids]);
+
+const rememberHistoryUid = (pathname, uid) => {
+  if (!historyUidStore || !pathname || requestUids.get(pathname) !== uid || historyUids.get(pathname) === uid) return;
+  historyUids.set(pathname, uid);
+  saveHistoryUids();
+};
 
 const getRequestUid = (pathname) => {
   let uid = requestUids.get(pathname);
@@ -32,11 +48,16 @@ const moveRequestUid = (oldPathname, newPathname) => {
   if (uid) {
     requestUids.delete(oldPathname);
     requestUids.set(newPathname, uid);
+    const wasTracked = historyUids.delete(oldPathname);
+    const replacedTrackedPath = historyUids.delete(newPathname);
+    if (wasTracked) historyUids.set(newPathname, uid);
+    if (wasTracked || replacedTrackedPath) saveHistoryUids();
   }
 };
 
 const deleteRequestUid = (pathname) => {
   requestUids.delete(pathname);
+  if (historyUids.delete(pathname)) saveHistoryUids();
 };
 
 /**
@@ -49,11 +70,14 @@ const clearRequestUidsForCollection = (collectionPath) => {
   const root = path.resolve(collectionPath);
   const prefix = root.endsWith(path.sep) ? root : root + path.sep;
 
+  let historyChanged = false;
   for (const key of requestUids.keys()) {
     if (key === root || key.startsWith(prefix)) {
       requestUids.delete(key);
+      historyChanged = historyUids.delete(key) || historyChanged;
     }
   }
+  if (historyChanged) saveHistoryUids();
 
   for (const key of exampleUids.keys()) {
     if (key === root || key.startsWith(prefix)) {
@@ -97,6 +121,8 @@ const syncExampleUidsCache = (pathname, examples = []) => {
 };
 
 module.exports = {
+  initializeHistoryUids,
+  rememberHistoryUid,
   getRequestUid,
   moveRequestUid,
   deleteRequestUid,

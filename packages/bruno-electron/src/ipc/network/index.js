@@ -54,6 +54,7 @@ const { requestExchanges } = require('../../services/request-exchange');
 const { singleRequestEntries } = require('../../services/single-request-entries');
 const { transaction } = require('../../services/sqlite');
 const { notifyRequestExchangesChanged } = require('../sqlite');
+const { rememberHistoryUid } = require('../../cache/requestUids');
 
 const ERROR_OCCURRED_WHILE_EXECUTING_REQUEST = 'Error occurred while executing the request!';
 
@@ -501,13 +502,14 @@ const registerNetworkIpc = (mainWindow) => {
 
   const { sendRunnerRequestSent, sendRunnerResponseReceived } = createRunnerExchangeEmitters(mainWindow);
 
-  const historyLogger = (workspaceUid, collectionUid, itemUid, requestUid, inTimeline = true) => async (logData) => {
+  const historyLogger = (workspaceUid, collectionUid, itemUid, requestUid, { pathname, inTimeline = true } = {}) => async (logData) => {
     if (!workspaceUid) return;
 
     // Opened before the first await, so later legs can be stored without waiting for this one.
     if (logData.request) {
       let opened = false;
       try {
+        if (inTimeline) rememberHistoryUid(pathname, itemUid);
         transaction(() => {
           opened = requestExchanges.open(requestUid, logData.request);
           if (opened) {
@@ -530,7 +532,7 @@ const registerNetworkIpc = (mainWindow) => {
     for (const entry of entries) {
       // bru.runRequest goes through runRequest and already has a history entry.
       if (entry.source !== 'sendRequest') continue;
-      const logHistory = historyLogger(workspaceUid, collectionUid, itemUid, uuid(), false);
+      const logHistory = historyLogger(workspaceUid, collectionUid, itemUid, uuid(), { inTimeline: false });
       await logHistory({ request: entry.request, createdAt: entry.startedAt });
       await logHistory({
         response: entry.response
@@ -828,7 +830,7 @@ const registerNetworkIpc = (mainWindow) => {
     const exchangeUid = runInBackground ? uuid() : requestUid;
     let unresolvedVariables = null;
 
-    const itemHistoryLogger = historyLogger(workspaceUid, collectionUid, itemUid, exchangeUid);
+    const itemHistoryLogger = historyLogger(workspaceUid, collectionUid, itemUid, exchangeUid, { pathname: item.pathname });
     const finishExchange = async (response) => {
       const { method, url } = (item.draft || item).request || {};
       await itemHistoryLogger({ request: { method, url, headers: {} }, createdAt: Date.now() });
@@ -1803,7 +1805,7 @@ const registerNetworkIpc = (mainWindow) => {
           };
 
           const requestUid = uuid();
-          const logHistory = historyLogger(workspaceUid, collectionUid, itemUid, requestUid);
+          const logHistory = historyLogger(workspaceUid, collectionUid, itemUid, requestUid, { pathname: item.pathname });
           let requestLogged = false;
           let responseLogged = false;
           const sendAndLogResponse = async (payload) => {

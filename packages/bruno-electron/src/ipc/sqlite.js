@@ -1,4 +1,6 @@
 const { ipcMain } = require('electron');
+const { existsSync } = require('node:fs');
+const { getHistoryRequestPathname } = require('../cache/requestUids');
 const { MAX_PREVIEW_SIZE_LIMIT_MB } = require('@usebruno/common');
 const { getPreferences } = require('../store/preferences');
 const { getStatements, transaction } = require('../services/sqlite');
@@ -70,6 +72,23 @@ const registerSqliteIpc = (mainWindow) => {
   ipcMain.handle('datastore:request_exchanges:get_request_exchange', (_event, params) => {
     const request_uid = requireUid(params?.request_uid, 'request_uid');
     return requestExchanges.read(request_uid);
+  });
+
+  ipcMain.handle('datastore:single_request_entries:get_latest_completed_request_entry', async (_event, params) => {
+    const workspace_uid = requireUid(params?.workspace_uid, 'workspace_uid');
+    const collection_uid = requireUid(params?.collection_uid, 'collection_uid');
+    const item_uid = requireUid(params?.item_uid, 'item_uid');
+    const entry = getStatements().execute('get_latest_completed_request_entry', { workspace_uid, collection_uid, item_uid });
+    if (!entry) return null;
+    return (await requestExchanges.read(entry.requestUid))?.response ?? null;
+  });
+
+  ipcMain.handle('datastore:single_request_entries:get_latest_completed_workspace_request', (_event, params) => {
+    const workspace_uid = requireUid(params?.workspace_uid, 'workspace_uid');
+    const entry = getStatements().execute('get_latest_completed_workspace_request', { workspace_uid });
+    if (!entry) return null;
+    const pathname = getHistoryRequestPathname(entry.itemUid);
+    return { ...entry, pathname: pathname && existsSync(pathname) ? pathname : null };
   });
 
   ipcMain.handle('datastore:single_request_entries:list_timeline_single_request_entries', (_event, params) => {

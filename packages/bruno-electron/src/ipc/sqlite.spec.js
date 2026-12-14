@@ -41,11 +41,24 @@ describe('registerSqliteIpc', () => {
       'datastore:runner_responses:get_runner_response',
       'datastore:runner_responses:delete_runner_responses_for_collection',
       'datastore:request_exchanges:get_request_exchange',
+      'datastore:single_request_entries:get_latest_completed_request_entry',
+      'datastore:single_request_entries:get_latest_completed_workspace_request',
       'datastore:single_request_entries:list_timeline_single_request_entries',
       'datastore:single_request_entries:list_network_single_request_entries',
       'datastore:single_request_entries:clear_timeline_single_request_entries',
       'datastore:single_request_entries:clear_network_single_request_entries'
     ]);
+  });
+
+  it('loads the body of the last completed exchange for the requested item', async () => {
+    const scope = { workspace_uid: 'workspace', collection_uid: 'collection', item_uid: 'item' };
+    const response = { status: 200, data: { ok: true } };
+    statements.execute.mockReturnValue({ requestUid: 'req-1' });
+    requestExchanges.read.mockResolvedValueOnce({ response });
+
+    expect(await invoke('datastore:single_request_entries:get_latest_completed_request_entry', scope)).toEqual(response);
+    expect(statements.execute).toHaveBeenCalledWith('get_latest_completed_request_entry', scope);
+    expect(requestExchanges.read).toHaveBeenCalledWith('req-1');
   });
 
   it('reads the file index size as a plain byte count', () => {

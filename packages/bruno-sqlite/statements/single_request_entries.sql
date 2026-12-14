@@ -24,6 +24,28 @@ WHERE single_request_entries.collection_uid = @collection_uid
 ORDER BY single_request_entries.created_at DESC, single_request_entries.rowid DESC
 LIMIT @limit OFFSET @offset;
 
+-- name: get_latest_completed_request_entry :one
+SELECT single_request_entries.request_uid AS requestUid
+FROM single_request_entries
+JOIN request_exchanges ON request_exchanges.request_uid = single_request_entries.request_uid
+WHERE single_request_entries.workspace_uid = @workspace_uid
+  AND single_request_entries.collection_uid = @collection_uid
+  AND single_request_entries.item_uid = @item_uid
+  AND single_request_entries.in_timeline = 1
+  AND request_exchanges.response_file_id IS NOT NULL
+ORDER BY single_request_entries.created_at DESC, single_request_entries.rowid DESC
+LIMIT 1;
+
+-- name: get_latest_completed_workspace_request :one
+SELECT single_request_entries.collection_uid AS collectionUid, single_request_entries.item_uid AS itemUid
+FROM single_request_entries
+JOIN request_exchanges ON request_exchanges.request_uid = single_request_entries.request_uid
+WHERE single_request_entries.workspace_uid = @workspace_uid
+  AND single_request_entries.in_timeline = 1
+  AND request_exchanges.response_file_id IS NOT NULL
+ORDER BY single_request_entries.created_at DESC, single_request_entries.rowid DESC
+LIMIT 1;
+
 -- name: list_network_single_request_entries :many
 SELECT
   single_request_entries.request_uid AS requestUid,

@@ -13,7 +13,8 @@ import { removeCollection, addTransientDirectory, updateCollectionMountStatus, e
 import { sanitizeName } from 'utils/common/regex';
 import { clearCollectionState } from '../openapi-sync';
 import { updateGlobalEnvironments } from '../global-environments';
-import { addTab, closeTabs, focusTab } from '../tabs';
+import { addTab, closeTabs, expandResponsePane, focusTab } from '../tabs';
+import { findItemInCollection } from 'utils/collections';
 import { getWorkspaceTab } from 'utils/tabs';
 import { isDisabledMockServerTab, restoreCollectionTabs } from '../mock-server/actions';
 import {
@@ -953,6 +954,39 @@ export const loadLastOpenedWorkspaces = () => {
   };
 };
 
+const openLastCompletedRequest = async (dispatch, getState, workspaceUid) => {
+  const entry = await ipcRenderer.invoke('datastore:single_request_entries:get_latest_completed_workspace_request', {
+    workspace_uid: workspaceUid
+  }).catch(() => null);
+  if (!entry || getState().workspaces.activeWorkspaceUid !== workspaceUid) return;
+
+  let collection = getState().collections.collections.find((candidate) => candidate.uid === entry.collectionUid);
+  if (!collection) return;
+  if (collection.mountStatus !== 'mounted' && collection.mountStatus !== 'mounting') {
+    await dispatch(mountCollection({
+      collectionUid: collection.uid,
+      collectionPathname: collection.pathname,
+      brunoConfig: collection.brunoConfig,
+      skipTabRestore: true,
+      workspacePathname: getState().workspaces.workspaces.find((workspace) => workspace.uid === workspaceUid)?.pathname,
+      prioritizedPathname: entry.pathname
+    })).catch(() => {});
+    collection = getState().collections.collections.find((candidate) => candidate.uid === entry.collectionUid);
+  }
+  if (!collection || getState().workspaces.activeWorkspaceUid !== workspaceUid) return;
+  const item = findItemInCollection(collection, entry.itemUid);
+  if (!item && !entry.pathname) return;
+  dispatch(addTab({
+    uid: entry.itemUid,
+    collectionUid: collection.uid,
+    type: item?.type || 'http-request',
+    pathname: item?.pathname || entry.pathname,
+    name: item?.name || path.basename(entry.pathname),
+    preview: false
+  }));
+  dispatch(expandResponsePane({ uid: entry.itemUid }));
+};
+
 export const restoreActiveWorkspaceFromSnapshot = () => {
   return async (dispatch, getState) => {
     startupWorkspaceRestorePending = false;
@@ -970,6 +1004,7 @@ export const restoreActiveWorkspaceFromSnapshot = () => {
 
         if (matchingWorkspace) {
           await dispatch(switchWorkspace(matchingWorkspace.uid));
+          await openLastCompletedRequest(dispatch, getState, matchingWorkspace.uid);
           return;
         }
       }
@@ -977,11 +1012,13 @@ export const restoreActiveWorkspaceFromSnapshot = () => {
       const defaultWorkspace = workspaces.find((workspace) => workspace.type === 'default');
       if (defaultWorkspace) {
         await dispatch(switchWorkspace(defaultWorkspace.uid));
+        await openLastCompletedRequest(dispatch, getState, defaultWorkspace.uid);
       }
     } catch (err) {
       const defaultWorkspace = getState().workspaces.workspaces.find((workspace) => workspace.type === 'default');
       if (defaultWorkspace) {
         await dispatch(switchWorkspace(defaultWorkspace.uid));
+        await openLastCompletedRequest(dispatch, getState, defaultWorkspace.uid);
       }
     }
   };

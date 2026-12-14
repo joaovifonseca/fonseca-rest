@@ -19,9 +19,9 @@ describe('single-request-entries service', () => {
   let singleRequestEntries;
 
   // Opens the exchange and adds its entry in one transaction, as the caller does.
-  const send = (requestUid, { createdAt = 1000, workspaceUid = 'ws-1' } = {}) => database.db._transaction(() => {
+  const send = (requestUid, { createdAt = 1000, workspaceUid = 'ws-1', itemUid = 'item-1' } = {}) => database.db._transaction(() => {
     if (requestExchanges.open(requestUid, REQUEST)) {
-      singleRequestEntries.add({ requestUid, workspaceUid, collectionUid: 'col-1', itemUid: 'item-1', createdAt });
+      singleRequestEntries.add({ requestUid, workspaceUid, collectionUid: 'col-1', itemUid, createdAt });
     }
   });
   const clear = (clearEntries) => {
@@ -68,6 +68,32 @@ describe('single-request-entries service', () => {
 
     expect(timeline()).toEqual(['req-2', 'req-1']);
     expect(network()).toEqual(['req-2', 'req-1']);
+  });
+
+  it('finds the last saved response for this request regardless of status', async () => {
+    const latestResponse = () => database.statements.execute('get_latest_completed_request_entry', {
+      workspace_uid: 'ws-1',
+      collection_uid: 'col-1',
+      item_uid: 'item-1'
+    });
+
+    send('old-success', { createdAt: 1 });
+    await requestExchanges.store({ requestUid: 'old-success', response: { status: 200 } });
+    send('latest-success', { createdAt: 2 });
+    await requestExchanges.store({ requestUid: 'latest-success', response: { status: 204 } });
+    send('new-failure', { createdAt: 3 });
+    await requestExchanges.store({ requestUid: 'new-failure', response: { status: 500 } });
+    send('other-item-success', { createdAt: 4, itemUid: 'item-2' });
+    await requestExchanges.store({ requestUid: 'other-item-success', response: { status: 200 } });
+    send('other-workspace-success', { createdAt: 5, workspaceUid: 'ws-2' });
+    await requestExchanges.store({ requestUid: 'other-workspace-success', response: { status: 200 } });
+    send('pending-request', { createdAt: 6 });
+
+    expect(latestResponse()).toEqual({ requestUid: 'new-failure' });
+    expect(database.statements.execute('get_latest_completed_workspace_request', { workspace_uid: 'ws-1' }))
+      .toEqual({ collectionUid: 'col-1', itemUid: 'item-2' });
+    await clear(() => singleRequestEntries.clearTimeline('col-1', 'item-1'));
+    expect(latestResponse()).toBeFalsy();
   });
 
   it('keeps listing a request in the other views when one view is cleared', async () => {

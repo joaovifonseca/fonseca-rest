@@ -674,7 +674,7 @@ const RequestTabPanel = () => {
       case 'ws-request':
         return <WSResponsePane item={item} collection={collection} response={item.response} />;
       default:
-        return <ResponsePane item={item} collection={collection} response={item.response} />;
+        return <ResponsePane item={item} collection={collection} restoreLatestResponse />;
     }
   };
 

@@ -21,3 +21,25 @@ const useStoredExchange = ({ requestUid, live = false, enabled = true }) => {
 };
 
 export default useStoredExchange;
+
+export const useLatestSavedResponse = ({ workspaceUid, collectionUid, itemUid, enabled }) => {
+  const [stored, setStored] = useState(null);
+
+  useEffect(() => {
+    if (!enabled || !workspaceUid) return;
+    const subscription = subscribeToStore(
+      () => window.ipcRenderer.invoke('datastore:single_request_entries:get_latest_completed_request_entry', {
+        workspace_uid: workspaceUid,
+        collection_uid: collectionUid,
+        item_uid: itemUid
+      }),
+      (response) => setStored({ workspaceUid, collectionUid, itemUid, response }),
+      { live: true }
+    );
+    return subscription.stop;
+  }, [workspaceUid, collectionUid, itemUid, enabled]);
+
+  return enabled && stored?.workspaceUid === workspaceUid && stored?.collectionUid === collectionUid && stored?.itemUid === itemUid
+    ? stored.response
+    : null;
+};

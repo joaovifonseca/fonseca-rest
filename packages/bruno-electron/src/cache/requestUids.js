@@ -25,6 +25,13 @@ const initializeHistoryUids = (store) => {
 
 const saveHistoryUids = () => historyUidStore.set('entries', [...historyUids]);
 
+const getHistoryRequestPathname = (uid) => {
+  for (const [pathname, requestUid] of historyUids) {
+    if (requestUid === uid) return pathname;
+  }
+  return null;
+};
+
 const rememberHistoryUid = (pathname, uid) => {
   if (!historyUidStore || !pathname || requestUids.get(pathname) !== uid || historyUids.get(pathname) === uid) return;
   historyUids.set(pathname, uid);
@@ -121,6 +128,7 @@ const syncExampleUidsCache = (pathname, examples = []) => {
 };
 
 module.exports = {
+  getHistoryRequestPathname,
   initializeHistoryUids,
   rememberHistoryUid,
   getRequestUid,

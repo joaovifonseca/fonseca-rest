@@ -28,22 +28,40 @@ import ResponsiveTabs from 'ui/ResponsiveTabs';
 import { useSetAsVariable } from 'providers/SetAsVariable/context';
 import useResponsePaneErrors from 'hooks/useResponsePaneErrors';
 import useStoredEntries from 'hooks/useStoredEntries';
+import { useLatestSavedResponse } from 'hooks/useStoredExchange';
 
 // Width threshold for expanded right-side action buttons
 const RIGHT_CONTENT_EXPANDED_WIDTH = 135;
 
-const ResponsePane = ({ item, collection }) => {
+const ResponsePane = ({ item: requestItem, collection, restoreLatestResponse = false }) => {
   const dispatch = useDispatch();
   const tabs = useSelector((state) => state.tabs.tabs);
   const activeTabUid = useSelector((state) => state.tabs.activeTabUid);
-  const isLoading = ['queued', 'sending'].includes(item.requestState);
+  const workspaceUid = useSelector((state) => state.workspaces.activeWorkspaceUid);
+  const isLoading = ['queued', 'sending'].includes(requestItem.requestState);
   const rightContentRef = useRef(null);
   const setAsVariable = useSetAsVariable();
 
+  const restoredResponse = useLatestSavedResponse({
+    workspaceUid,
+    collectionUid: collection.uid,
+    itemUid: requestItem.uid,
+    enabled: restoreLatestResponse && !requestItem.response && !isLoading
+  });
+  const item = restoredResponse ? { ...requestItem, response: restoredResponse } : requestItem;
   const response = item.response || {};
 
   // Get the focused tab for reading persisted format/view state
   const focusedTab = find(tabs, (t) => t.uid === activeTabUid);
+  const openedResponseFor = useRef(null);
+
+  useEffect(() => {
+    if (!restoredResponse || focusedTab?.uid !== item.uid || openedResponseFor.current === item.uid) return;
+    openedResponseFor.current = item.uid;
+    if (focusedTab.responsePaneTab !== 'response') {
+      dispatch(updateResponsePaneTab({ uid: item.uid, responsePaneTab: 'response' }));
+    }
+  }, [dispatch, focusedTab, item.uid, restoredResponse]);
 
   // Initialize format and tab only once when data loads.
   const { initialFormat, initialTab, contentType } = useInitialResponseFormat(response?.dataBuffer, response?.headers);
@@ -246,6 +264,7 @@ const ResponsePane = ({ item, collection }) => {
   const rightContent = !isLoading ? (
     <div ref={rightContentRef} className="flex justify-end items-center right-side-container gap-3">
       {errorsIcon}
+      {isResponseTabActive && restoredResponse ? <span className="text-xs whitespace-nowrap">Last saved response</span> : null}
       {isResponseTabActive && item?.response && !(item.response?.stream ?? false) ? (
         <>
           {/* Result View Tabs (Visualizations + Response Format) */}

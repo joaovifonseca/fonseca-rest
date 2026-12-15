@@ -17,7 +17,7 @@ describe('isPostmanCollection', () => {
 
   it('recognizes and normalizes the legacy Postman v2 marker before conversion', async () => {
     const example = [
-      'const package1 = require("package1");',
+      'const package1 = pm.require("package1");',
       'console.log("hello", package1);',
       'const response = await pm.execution.runRequest("request-id-1");'
     ];

@@ -10,7 +10,8 @@ const legacyExampleScript = [
 
 const isLegacyExampleEvent = ({ listen, script } = {}) => {
   if (!['prerequest', 'test'].includes(listen) || !Array.isArray(script?.exec)) return false;
-  return script.exec.join('\n').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n') === legacyExampleScript;
+  const code = script.exec.join('\n').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n');
+  return code.replace(/^const package1 = pm\.require\(/, 'const package1 = require(') === legacyExampleScript;
 };
 
 const getCollectionSchema = (info) => {

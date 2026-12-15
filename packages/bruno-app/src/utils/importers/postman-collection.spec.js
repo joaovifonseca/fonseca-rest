@@ -1,4 +1,4 @@
-import { isPostmanCollection } from './postman-collection';
+import { isPostmanCollection, postmanToBruno } from './postman-collection';
 
 const V21_SCHEMA = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json';
 
@@ -13,6 +13,30 @@ describe('isPostmanCollection', () => {
 
   it('accepts a v3 collection', () => {
     expect(isPostmanCollection({ name: 'API', $kind: 'collection', items: [] })).toBe(true);
+  });
+
+  it('recognizes and normalizes the legacy Postman v2 marker before conversion', async () => {
+    const collection = {
+      info: { name: 'API', _postman_schema: 'https://schema.getpostman.com/#2.0.0' },
+      item: [{ request: 'https://example.com' }, { item: [{ request: { url: 'https://example.com/nested' } }] }]
+    };
+    const invoke = jest.fn().mockResolvedValue({ collection: {} });
+    window.ipcRenderer = { invoke };
+    try {
+      expect(isPostmanCollection(collection)).toBe(true);
+      await postmanToBruno(collection);
+      expect(invoke).toHaveBeenCalledWith('renderer:convert-postman-to-bruno', {
+        ...collection,
+        info: { ...collection.info, schema: 'https://schema.getpostman.com/json/collection/v2.0.0/collection.json' },
+        item: [
+          { request: { method: 'GET', url: 'https://example.com' } },
+          { item: [{ request: { method: 'GET', url: 'https://example.com/nested' } }] }
+        ]
+      }, {});
+      expect(collection.info).not.toHaveProperty('schema');
+    } finally {
+      delete window.ipcRenderer;
+    }
   });
 
   it('rejects a v3-like object without an items list', () => {

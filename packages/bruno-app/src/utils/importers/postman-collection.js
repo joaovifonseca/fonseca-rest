@@ -1,8 +1,17 @@
-import fileDialog from 'file-dialog';
 import { BrunoError } from 'utils/common/error';
 import { safeParseJSON } from 'utils/common/index';
 
 const legacySchema = /^https:\/\/schema\.(?:getpostman|postman)\.com\/#(2\.[01]\.0)$/;
+const legacyExampleScript = [
+  'const package1 = require("package1");',
+  'console.log("hello", package1);',
+  'const response = await pm.execution.runRequest("request-id-1");'
+].join('\n');
+
+const isLegacyExampleEvent = ({ listen, script } = {}) => {
+  if (!['prerequest', 'test'].includes(listen) || !Array.isArray(script?.exec)) return false;
+  return script.exec.join('\n').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n') === legacyExampleScript;
+};
 
 const getCollectionSchema = (info) => {
   if (info.schema != null) return info.schema;
@@ -39,6 +48,7 @@ const postmanToBruno = (collection, options = {}) => {
   if (schema && contents.info.schema == null) {
     const normalized = { ...contents, info: { ...contents.info, schema } };
     if (Array.isArray(contents.item)) normalized.item = contents.item.map(normalizeLegacyItem);
+    if (Array.isArray(contents.event)) normalized.event = contents.event.filter((event) => !event || !isLegacyExampleEvent(event));
     collection = wrapped ? { ...collection, collection: normalized } : normalized;
   }
   return new Promise((resolve, reject) => {

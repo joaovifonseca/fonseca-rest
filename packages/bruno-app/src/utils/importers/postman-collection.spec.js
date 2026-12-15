@@ -16,8 +16,19 @@ describe('isPostmanCollection', () => {
   });
 
   it('recognizes and normalizes the legacy Postman v2 marker before conversion', async () => {
+    const example = [
+      'const package1 = require("package1");',
+      'console.log("hello", package1);',
+      'const response = await pm.execution.runRequest("request-id-1");'
+    ];
+    const userScript = { listen: 'prerequest', script: { exec: [...example, 'console.log("custom");'] } };
     const collection = {
       info: { name: 'API', _postman_schema: 'https://schema.getpostman.com/#2.0.0' },
+      event: [
+        { listen: 'prerequest', script: { exec: example } },
+        { listen: 'test', script: { exec: example } },
+        userScript
+      ],
       item: [{ request: 'https://example.com' }, { item: [{ request: { url: 'https://example.com/nested' } }] }]
     };
     const invoke = jest.fn().mockResolvedValue({ collection: {} });
@@ -27,6 +38,7 @@ describe('isPostmanCollection', () => {
       await postmanToBruno(collection);
       expect(invoke).toHaveBeenCalledWith('renderer:convert-postman-to-bruno', {
         ...collection,
+        event: [userScript],
         info: { ...collection.info, schema: 'https://schema.getpostman.com/json/collection/v2.0.0/collection.json' },
         item: [
           { request: { method: 'GET', url: 'https://example.com' } },
